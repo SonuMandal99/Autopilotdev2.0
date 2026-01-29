@@ -520,53 +520,8 @@ router.get(
   }
 );
 
-// WebSocket endpoint for real-time Docker operations
-router.ws('/build/:buildId/stream', (ws, req) => {
-  const { buildId } = req.params;
-  
-  ws.on('message', async (message) => {
-    try {
-      const data = JSON.parse(message);
-      
-      switch (data.type) {
-        case 'subscribe-build':
-          ws.buildId = buildId;
-          ws.send(JSON.stringify({
-            type: 'subscribed',
-            buildId,
-            timestamp: new Date().toISOString()
-          }));
-          break;
-          
-        case 'get-build-logs':
-          // Stream build logs
-          const logs = await dockerController.streamBuildLogs(buildId);
-          logs.on('data', (chunk) => {
-            ws.send(JSON.stringify({
-              type: 'log',
-              data: chunk.toString(),
-              timestamp: new Date().toISOString()
-            }));
-          });
-          break;
-          
-        default:
-          ws.send(JSON.stringify({
-            type: 'error',
-            message: 'Unknown message type'
-          }));
-      }
-    } catch (error) {
-      ws.send(JSON.stringify({
-        type: 'error',
-        message: error.message
-      }));
-    }
-  });
-  
-  ws.on('close', () => {
-    console.log(`WebSocket closed for Docker build ${buildId}`);
-  });
-});
+// Note: This project uses Socket.IO (see `src/server.js`) for realtime updates.
+// We intentionally do not register `router.ws(...)` routes here because `express-ws`
+// isn't configured, and those calls would crash the server at startup.
 
 module.exports = router;

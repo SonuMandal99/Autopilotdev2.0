@@ -11,7 +11,7 @@ class Server {
     this.server = http.createServer(this.app);
     this.io = socketIo(this.server, {
       cors: {
-        origin: config.cors.origins,
+        origin: config.security.cors.origins,
         methods: ['GET', 'POST']
       }
     });
@@ -71,8 +71,14 @@ class Server {
       
     } catch (error) {
       logger.error(`❌ MongoDB connection failed: ${error.message}`);
-      process.exit(1);
+      // In dev, allow the server to run without MongoDB so `/health` works.
+      // Set DISABLE_DB=true to explicitly skip DB startup failures.
+      const allowWithoutDb = process.env.DISABLE_DB === 'true' || config.server.env !== 'production';
+      if (!allowWithoutDb) process.exit(1);
+      logger.warn('⚠️ Continuing without database connection (dev mode).');
+      return false;
     }
+    return true;
   }
 
   async initializeServices() {

@@ -508,70 +508,8 @@ router.post(
   }
 );
 
-// WebSocket endpoint for real-time deployment updates
-router.ws('/:deploymentId/stream', (ws, req) => {
-  const { deploymentId } = req.params;
-  
-  ws.on('message', async (message) => {
-    try {
-      const data = JSON.parse(message);
-      
-      switch (data.type) {
-        case 'subscribe':
-          ws.deploymentId = deploymentId;
-          ws.send(JSON.stringify({
-            type: 'subscribed',
-            deploymentId,
-            timestamp: new Date().toISOString()
-          }));
-          break;
-          
-        case 'get-status':
-          const status = await deployController.getRealtimeStatus(deploymentId);
-          ws.send(JSON.stringify({
-            type: 'status',
-            status,
-            timestamp: new Date().toISOString()
-          }));
-          break;
-          
-        case 'get-logs':
-          const logs = await deployController.streamDeploymentLogs(deploymentId);
-          logs.on('data', (chunk) => {
-            ws.send(JSON.stringify({
-              type: 'log',
-              data: chunk.toString(),
-              timestamp: new Date().toISOString()
-            }));
-          });
-          break;
-          
-        case 'get-metrics':
-          const metrics = await deployController.getRealtimeMetrics(deploymentId);
-          ws.send(JSON.stringify({
-            type: 'metrics',
-            metrics,
-            timestamp: new Date().toISOString()
-          }));
-          break;
-          
-        default:
-          ws.send(JSON.stringify({
-            type: 'error',
-            message: 'Unknown message type'
-          }));
-      }
-    } catch (error) {
-      ws.send(JSON.stringify({
-        type: 'error',
-        message: error.message
-      }));
-    }
-  });
-  
-  ws.on('close', () => {
-    console.log(`WebSocket closed for deployment ${deploymentId}`);
-  });
-});
+// Note: This project uses Socket.IO (see `src/server.js`) for realtime updates.
+// We intentionally do not register `router.ws(...)` routes here because `express-ws`
+// isn't configured, and those calls would crash the server at startup.
 
 module.exports = router;

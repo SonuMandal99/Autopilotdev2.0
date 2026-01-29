@@ -4,15 +4,26 @@ const logger = require('../../utils/logger');
 
 class OpenAIService {
   constructor() {
-    this.client = new OpenAI({
-      apiKey: config.apiKey,
-      organization: config.organization,
-      timeout: config.timeout
-    });
+    this.enabled = !!config.apiKey;
+
+    // IMPORTANT: The official OpenAI SDK throws at construction time if apiKey is missing.
+    // We want the backend to boot without an API key (using mock responses).
+    this.client = this.enabled
+      ? new OpenAI({
+          apiKey: config.apiKey,
+          organization: config.organization,
+          timeout: config.timeout
+        })
+      : null;
   }
 
   async initialize() {
     try {
+      if (!this.client) {
+        logger.warn('⚠️ OPENAI_API_KEY not set. OpenAI features disabled; using mock responses.');
+        return false;
+      }
+
       // Test connection
       await this.client.models.list();
       logger.info('✅ OpenAI service initialized');
@@ -25,6 +36,7 @@ class OpenAIService {
 
   async getRepositoryInsights(analysisData) {
     try {
+      if (!this.client) return this.getMockInsights(analysisData);
       const prompt = this.createRepositoryAnalysisPrompt(analysisData);
       
       const response = await this.client.chat.completions.create({
@@ -46,6 +58,7 @@ class OpenAIService {
 
   async generateDockerfile(analysisId, options) {
     try {
+      if (!this.client) return this.getMockDockerfile(options);
       const prompt = this.createDockerfilePrompt(analysisId, options);
       
       const response = await this.client.chat.completions.create({
@@ -67,6 +80,7 @@ class OpenAIService {
 
   async generateK8sDeployment(analysisId, options) {
     try {
+      if (!this.client) return this.getMockK8sManifest(options);
       const prompt = this.createK8sPrompt(analysisId, options);
       
       const response = await this.client.chat.completions.create({

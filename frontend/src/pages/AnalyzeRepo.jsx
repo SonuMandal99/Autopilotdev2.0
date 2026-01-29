@@ -4,85 +4,84 @@ import { toast } from 'react-toastify';
 import RepoInputBox from '../components/RepoInputBox';
 import CodeViewer from '../components/CodeViewer';
 import LogsViewer from '../components/LogsViewer';
+import { apiHelper } from '../services/api';
 
 const AnalyzeRepo = () => {
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [analysisResult, setAnalysisResult] = useState(null);
   const [selectedTab, setSelectedTab] = useState('overview');
   const [repoData, setRepoData] = useState(null);
+  const [error, setError] = useState(null);
 
   const handleAnalyze = async (repoInfo) => {
     setIsAnalyzing(true);
     setRepoData(repoInfo);
+    setError(null);
     
-    // Simulate API call
-    setTimeout(() => {
-      const mockResult = {
-        id: 'analysis_' + Date.now(),
+    try {
+      // Call backend API to analyze repository
+      const response = await apiHelper.analyzeRepository(repoInfo.url, {
+        branch: repoInfo.branch || 'main',
+        depth: repoInfo.depth || 3,
+        includeDependencies: true
+      });
+
+      // Transform backend response to match frontend UI expectations
+      const analysisData = response.data || response;
+      
+      // Handle the response data structure from backend
+      const formattedResult = {
+        id: analysisData.analysisId || 'analysis_' + Date.now(),
         repoInfo: repoInfo,
-        summary: {
-          totalFiles: 42,
-          totalLines: 1850,
-          languages: ['JavaScript', 'Python', 'Dockerfile', 'YAML'],
-          dependencies: 15,
-          vulnerabilities: 2,
-          complexity: 'Medium'
+        summary: analysisData.summary || {
+          totalFiles: 0,
+          totalLines: 0,
+          languages: [],
+          dependencies: 0,
+          vulnerabilities: 0,
+          complexity: 'Unknown'
         },
+        insights: analysisData.insights || [],
+        metrics: analysisData.metrics || {},
+        createdAt: analysisData.createdAt || new Date().toISOString(),
+        
+        // Fallback structure for compatibility
         structure: {
-          directories: 8,
-          filesByType: {
-            '.js': 12,
-            '.py': 8,
-            '.json': 5,
-            '.md': 2,
-            '.yaml': 3,
-            'Dockerfile': 1,
-            'docker-compose.yml': 1
-          }
+          directories: 0,
+          filesByType: {}
         },
-        recommendations: [
-          'Add .dockerignore file',
-          'Update dependencies to latest versions',
-          'Implement proper error handling',
-          'Add unit tests',
-          'Optimize Docker image size'
+        recommendations: analysisData.insights || [
+          'Repository analysis completed',
+          'Check the insights and metrics tabs for detailed information'
         ],
         generatedFiles: {
-          dockerfile: `# Generated Dockerfile for ${repoInfo.url.split('/').pop()}
-FROM node:18-alpine
-WORKDIR /app
-COPY package*.json ./
-RUN npm ci --only=production
-COPY . .
-EXPOSE 3000
-CMD ["node", "index.js"]`,
-          dockerCompose: `# Docker Compose configuration
-version: '3.8'
-services:
-  app:
-    build: .
-    ports:
-      - "3000:3000"
-    environment:
-      - NODE_ENV=production
-    volumes:
-      - ./data:/app/data`,
-          cicd: `# GitHub Actions workflow
-name: CI/CD Pipeline
-on: [push]
-jobs:
-  test:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v2
-      - name: Run tests
-        run: npm test`}
+          dockerfile: '# Generated Dockerfile\nFROM node:18-alpine\nWORKDIR /app\nCOPY . .\nRUN npm install\nEXPOSE 3000\nCMD ["npm", "start"]',
+          dockerCompose: '# Generated Docker Compose\nversion: "3.8"\nservices:\n  app:\n    build: .\n    ports:\n      - "3000:3000"',
+          cicd: '# Generated CI/CD\nname: CI/CD Pipeline\non: [push]\njobs:\n  test:\n    runs-on: ubuntu-latest'
+        }
       };
       
-      setAnalysisResult(mockResult);
+      setAnalysisResult(formattedResult);
+      toast.success('✅ Repository analysis completed successfully!');
+    } catch (err) {
+      const errorMsg = err.message || err.error || 'Failed to analyze repository';
+      setError(errorMsg);
+      
+      // Show specific error messages
+      if (errorMsg.includes('401') || errorMsg.includes('unauthorized')) {
+        toast.error('❌ Unauthorized - Please login again');
+      } else if (errorMsg.includes('network') || errorMsg.includes('Cannot')) {
+        toast.error('❌ Cannot connect to backend - Make sure backend is running');
+      } else if (errorMsg.includes('URL') || errorMsg.includes('valid')) {
+        toast.error('❌ Invalid repository URL');
+      } else {
+        toast.error(`❌ Error: ${errorMsg}`);
+      }
+      
+      console.error('Analysis error:', err);
+    } finally {
       setIsAnalyzing(false);
-      toast.success('Repository analysis completed!');
-    }, 2000);
+    }
   };
 
   const tabs = [
@@ -234,6 +233,18 @@ jobs:
         <h1 className="text-3xl font-bold text-white mb-2">Repository Analysis</h1>
         <p className="text-gray-400">Analyze GitHub repositories and generate AI-powered insights</p>
       </div>
+
+      {/* Error Message */}
+      {error && (
+        <div className="mb-8 p-4 bg-red-900 border border-red-700 rounded-lg">
+          <p className="text-red-200">
+            <span className="font-bold">Error:</span> {error}
+          </p>
+          <p className="text-red-300 text-sm mt-2">
+            💡 Tip: Make sure your backend is running on http://localhost:5000 and you're logged in.
+          </p>
+        </div>
+      )}
 
       {/* Repository Input */}
       <div className="mb-8">

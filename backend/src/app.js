@@ -5,6 +5,7 @@ const compression = require('compression');
 const rateLimit = require('express-rate-limit');
 const morgan = require('morgan');
 const path = require('path');
+const fs = require('fs');
 require('dotenv').config();
 
 // Import routes
@@ -13,6 +14,7 @@ const dockerRoutes = require('./routes/dockerRoutes');
 const k8sRoutes = require('./routes/k8sRoutes');
 const cicdRoutes = require('./routes/cicdRoutes');
 const deployRoutes = require('./routes/deployRoutes');
+const authRoutes = require('./routes/authRoutes');
 
 // Import middleware
 const errorHandler = require('./middleware/errorHandler');
@@ -31,12 +33,24 @@ class App {
   }
 
   initializeMiddlewares() {
+    // Ensure local directories exist (avoids crashes in fresh checkouts)
+    const uploadsDir = path.join(__dirname, '../uploads');
+    const docsDir = path.join(__dirname, '../docs');
+    const logsDir = path.join(__dirname, '../logs');
+    [uploadsDir, docsDir, logsDir].forEach((dir) => {
+      try {
+        fs.mkdirSync(dir, { recursive: true });
+      } catch (e) {
+        // ignore
+      }
+    });
+
     // Security middleware
     this.app.use(helmet());
     
     // CORS configuration
     this.app.use(cors({
-      origin: config.cors.origins,
+      origin: config.security.cors.origins,
       credentials: true,
       methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS'],
       allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With']
@@ -64,16 +78,16 @@ class App {
     this.app.use(compression());
 
     // Static files
-    this.app.use('/uploads', express.static(path.join(__dirname, '../uploads')));
-    this.app.use('/docs', express.static(path.join(__dirname, '../docs')));
+    this.app.use('/uploads', express.static(uploadsDir));
+    this.app.use('/docs', express.static(docsDir));
 
     // Logging
     if (config.server.env === 'development') {
       this.app.use(morgan('dev'));
     } else {
       this.app.use(morgan('combined', {
-        stream: require('fs').createWriteStream(
-          path.join(__dirname, '../logs/access.log'),
+        stream: fs.createWriteStream(
+          path.join(logsDir, 'access.log'),
           { flags: 'a' }
         )
       }));
@@ -87,6 +101,17 @@ class App {
   }
 
   initializeRoutes() {
+    // Status/Health check endpoint (root level for frontend connection test)
+    this.app.get('/status', (req, res) => {
+      res.status(200).json({
+        success: true,
+        message: 'AutoPilotDev API is running',
+        timestamp: new Date().toISOString(),
+        version: config.server.version,
+        environment: config.server.env
+      });
+    });
+
     // Health check endpoint
     this.app.get('/health', (req, res) => {
       res.status(200).json({
@@ -99,12 +124,15 @@ class App {
     });
 
     // API routes with version prefix
-    const apiPrefix = `/api/${config.api.version}`;
+    const apiPrefix = `/api/${config.server.apiVersion}`;
     
     // Public routes (no authentication required)
     this.app.use(`${apiPrefix}/health`, (req, res) => {
       res.json({ status: 'healthy', service: 'AutoPilotDev API' });
     });
+
+    // Authentication routes (public)
+    this.app.use(`${apiPrefix}/auth`, authRoutes);
 
     // Protected routes (authentication required)
     this.app.use(`${apiPrefix}/analyze`, authMiddleware.verifyToken, analyzeRoutes);
@@ -132,8 +160,24 @@ class App {
     // API documentation
     if (config.server.env === 'development') {
       const swaggerUi = require('swagger-ui-express');
-      const swaggerDocument = require('../docs/swagger.json');
-      this.app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(swaggerDocument));
+      let swaggerDocument = null;
+      try {
+        // eslint-disable-next-line global-require
+        swaggerDocument = require('../docs/swagger.json');
+      } catch (e) {
+        swaggerDocument = null;
+      }
+
+      if (swaggerDocument) {
+        this.app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(swaggerDocument));
+      } else {
+        this.app.get('/api-docs', (req, res) => {
+          res.status(200).json({
+            success: true,
+            message: 'Swagger spec not found. Add `backend/docs/swagger.json` to enable Swagger UI.',
+          });
+        });
+      }
     }
   }
 
@@ -142,7 +186,7 @@ class App {
     this.app.use(notFoundHandler);
 
     // Global error handler
-    this.app.use(errorHandler);
+    this.app.use(errorHandler.handle);
   }
 
   getServer() {

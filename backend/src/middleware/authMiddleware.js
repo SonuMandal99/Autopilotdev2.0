@@ -1,14 +1,35 @@
 const jwt = require('jsonwebtoken');
+const mongoose = require('mongoose');
 const config = require('../config/appConfig');
 const User = require('../models/User');
 const logger = require('../utils/logger');
+
+const DEMO_USER_ID = new mongoose.Types.ObjectId('000000000000000000000001');
 
 const authMiddleware = {
   // Verify JWT token
   verifyToken: async (req, res, next) => {
     try {
       const token = req.header('Authorization')?.replace('Bearer ', '');
-      
+
+      // Developer convenience: allow running the backend without implementing a full auth UI yet.
+      // - In production: token is required.
+      // - In non-production OR when DISABLE_AUTH=true: a stable "demo" user is injected.
+      const disableAuth = process.env.DISABLE_AUTH === 'true' || config.server.env !== 'production';
+      if (!token && disableAuth) {
+        req.user = {
+          id: DEMO_USER_ID,
+          role: 'admin',
+          isActive: true,
+          limits: { analysesPerDay: 9999, deploymentsPerDay: 9999 },
+          usage: { analysesToday: 0, deploymentsToday: 0 },
+          canAnalyze: () => true,
+          canDeploy: () => true,
+        };
+        req.token = null;
+        return next();
+      }
+
       if (!token) {
         return res.status(401).json({
           success: false,

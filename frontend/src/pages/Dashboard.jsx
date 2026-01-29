@@ -13,6 +13,7 @@ import {
   FiRefreshCw
 } from 'react-icons/fi';
 import { toast } from 'react-toastify';
+import api from '../services/api';
 import LogsViewer from '../components/LogsViewer';
 import CodeViewer from '../components/CodeViewer';
 
@@ -66,6 +67,20 @@ const Dashboard = () => {
     // Navigate or open modal based on action
   };
 
+  const handleTestConnection = async () => {
+    try {
+      const result = await api.apiHelper.checkBackendConnection();
+      if (result.connected) {
+        toast.success('✅ Backend connection successful!');
+      } else {
+        toast.error(`❌ Backend connection failed: ${result.message}`);
+      }
+    } catch (error) {
+      console.error('Backend connection error:', error);
+      toast.error(`❌ Backend connection error: ${error.message}`);
+    }
+  };
+
   const handleRefresh = () => {
     setIsLoading(true);
     setTimeout(() => {
@@ -104,6 +119,12 @@ const Dashboard = () => {
           <p className="text-gray-400">Welcome to AutoPilotDev - AI-powered DevOps platform</p>
         </div>
         <div className="flex items-center space-x-3 mt-4 md:mt-0">
+          <button
+            onClick={handleTestConnection}
+            className="flex items-center px-4 py-2 bg-blue-600 hover:bg-blue-700 rounded-lg"
+          >
+            Test Backend Connection
+          </button>
           <button
             onClick={handleRefresh}
             disabled={isLoading}

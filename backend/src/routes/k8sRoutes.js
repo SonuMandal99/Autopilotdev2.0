@@ -511,66 +511,8 @@ router.post(
   }
 );
 
-// WebSocket endpoint for real-time K8s updates
-router.ws('/deployments/:name/watch', (ws, req) => {
-  const { name } = req.params;
-  const namespace = req.query.namespace || 'default';
-  
-  ws.on('message', async (message) => {
-    try {
-      const data = JSON.parse(message);
-      
-      switch (data.type) {
-        case 'subscribe':
-          ws.deploymentName = name;
-          ws.namespace = namespace;
-          ws.send(JSON.stringify({
-            type: 'subscribed',
-            deployment: name,
-            namespace,
-            timestamp: new Date().toISOString()
-          }));
-          break;
-          
-        case 'get-status':
-          const status = await k8sController.getDeploymentStatus(name, namespace);
-          ws.send(JSON.stringify({
-            type: 'status',
-            status,
-            timestamp: new Date().toISOString()
-          }));
-          break;
-          
-        case 'get-logs':
-          const podName = data.podName;
-          const logs = await k8sController.streamPodLogs(podName, namespace);
-          logs.on('data', (chunk) => {
-            ws.send(JSON.stringify({
-              type: 'log',
-              data: chunk.toString(),
-              pod: podName,
-              timestamp: new Date().toISOString()
-            }));
-          });
-          break;
-          
-        default:
-          ws.send(JSON.stringify({
-            type: 'error',
-            message: 'Unknown message type'
-          }));
-      }
-    } catch (error) {
-      ws.send(JSON.stringify({
-        type: 'error',
-        message: error.message
-      }));
-    }
-  });
-  
-  ws.on('close', () => {
-    console.log(`WebSocket closed for deployment ${name} in namespace ${namespace}`);
-  });
-});
+// Note: This project uses Socket.IO (see `src/server.js`) for realtime updates.
+// We intentionally do not register `router.ws(...)` routes here because `express-ws`
+// isn't configured, and those calls would crash the server at startup.
 
 module.exports = router;

@@ -1,6 +1,7 @@
 {
   "name": "autopilotdev-frontend",
   "version": "1.0.0",
+  "type": "module",
   "private": true,
   "description": "AI DevOps and code automation platform frontend",
   "author": "Computer Department Students",

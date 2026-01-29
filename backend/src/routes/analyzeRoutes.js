@@ -319,52 +319,8 @@ router.get(
   }
 );
 
-// WebSocket endpoint for real-time analysis updates
-router.ws('/:analysisId/stream', (ws, req) => {
-  const { analysisId } = req.params;
-  
-  ws.on('message', async (message) => {
-    try {
-      const data = JSON.parse(message);
-      
-      switch (data.type) {
-        case 'subscribe':
-          // Subscribe to analysis updates
-          ws.analysisId = analysisId;
-          ws.send(JSON.stringify({
-            type: 'subscribed',
-            analysisId,
-            timestamp: new Date().toISOString()
-          }));
-          break;
-          
-        case 'get-progress':
-          // Get analysis progress
-          const progress = await analyzeController.getAnalysisProgress(analysisId);
-          ws.send(JSON.stringify({
-            type: 'progress',
-            progress,
-            timestamp: new Date().toISOString()
-          }));
-          break;
-          
-        default:
-          ws.send(JSON.stringify({
-            type: 'error',
-            message: 'Unknown message type'
-          }));
-      }
-    } catch (error) {
-      ws.send(JSON.stringify({
-        type: 'error',
-        message: error.message
-      }));
-    }
-  });
-  
-  ws.on('close', () => {
-    console.log(`WebSocket closed for analysis ${analysisId}`);
-  });
-});
+// Note: This project uses Socket.IO (see `src/server.js`) for realtime updates.
+// We intentionally do not register `router.ws(...)` routes here because `express-ws`
+// isn't configured, and those calls would crash the server at startup.
 
 module.exports = router;
